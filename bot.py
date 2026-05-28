@@ -224,6 +224,14 @@ async def get_all_positions() -> List[dict]:
     ]
 
 
+async def get_open_orders(symbol: str) -> List[dict]:
+    """Fetch all open orders for a specific symbol."""
+    data = await _request("GET", "/fapi/v1/openOrders", {"symbol": symbol}, signed=True)
+    if isinstance(data, list):
+        return data
+    return []
+
+
 async def set_leverage(symbol: str, lev: int) -> bool:
     resp = await _request(
         "POST", "/fapi/v1/leverage",
@@ -894,12 +902,24 @@ async def initialize() -> None:
             amt = float(p.get("positionAmt", 0))
             if amt != 0 and sym:
                 eprice = float(p.get("entryPrice", 0))
+                
+                # Fetch open orders to find the real SL and TP
+                open_orders = await get_open_orders(sym)
+                sl_val = "Unknown"
+                tp_val = "Unknown"
+                
+                for order in open_orders:
+                    if order.get("type") == "STOP_MARKET":
+                        sl_val = float(order.get("stopPrice", 0))
+                    elif order.get("type") == "TAKE_PROFIT_MARKET":
+                        tp_val = float(order.get("stopPrice", 0))
+
                 S.open_positions[sym] = {
                     "side": "LONG" if amt > 0 else "SHORT",
                     "entry": eprice,
                     "qty": abs(amt),
-                    "sl": "Unknown",
-                    "tp": "Unknown",
+                    "sl": sl_val,
+                    "tp": tp_val,
                     "atr": 0.0,
                     "time": "Re-synced on restart",
                 }
