@@ -886,6 +886,26 @@ async def initialize() -> None:
     await get_balance()
     log.info("Wallet balance: %.2f USDT", S.balance)
 
+    # Sync open positions from Binance to RAM on startup (recovers state after server restart)
+    live_pos = await get_all_positions()
+    if live_pos:
+        for p in live_pos:
+            sym = p.get("symbol")
+            amt = float(p.get("positionAmt", 0))
+            if amt != 0 and sym:
+                eprice = float(p.get("entryPrice", 0))
+                S.open_positions[sym] = {
+                    "side": "LONG" if amt > 0 else "SHORT",
+                    "entry": eprice,
+                    "qty": abs(amt),
+                    "sl": "Unknown",
+                    "tp": "Unknown",
+                    "atr": 0.0,
+                    "time": "Re-synced on restart",
+                }
+        if S.open_positions:
+            log.info("Synchronised %d open positions from exchange", len(S.open_positions))
+
     # Startup telegram notification
     await tg_send(
         f"🚀 *Engine Initialised*\n"
